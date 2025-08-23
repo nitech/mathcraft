@@ -1,7 +1,7 @@
 import os
 import random
 from collections import Counter
-from reportlab.lib.pagesizes import A4
+from reportlab.lib.pagesizes import A4, portrait
 from reportlab.platypus import SimpleDocTemplate, Table, TableStyle, PageBreak, Paragraph, Image, Spacer
 from reportlab.lib.styles import getSampleStyleSheet, ParagraphStyle
 from reportlab.lib import colors
@@ -165,11 +165,128 @@ def lag_progressbar(sidenr, total_sider, table_width, left_margin=0, block_size=
     
     return progress_table
 
+def lag_reward_side(ark_nr, total_ark, oppgave_teller, seed=None):
+    """Lag en spesiell reward-side med symbol i midten og oppgaver rundt"""
+    if seed is not None:
+        random.seed(seed)
+
+    sidebredde, sidehøyde = portrait(A4)
+    col_widths = [(sidebredde - 40) * 0.08, (sidebredde - 40) * 0.25] * 3
+    row_height = (sidehøyde - 140) / 15
+    font_size = 12
+
+    styles = getSampleStyleSheet()
+    header_style = ParagraphStyle(
+        "Header",
+        parent=styles["Heading1"],
+        fontName="Helvetica-Bold",
+        fontSize=16,
+        textColor=colors.gold,
+        alignment=0,
+        spaceAfter=10,
+    )
+    
+    reward_style = ParagraphStyle(
+        "Reward",
+        parent=styles["Heading1"],
+        fontName="Helvetica-Bold",
+        fontSize=20,
+        textColor=colors.orange,
+        alignment=1,
+        spaceAfter=15,
+    )
+
+    elements = []
+
+    # Spesiell overskrift for reward-side
+    overskrift_tekst, ikon_fil = levels[ark_nr]
+    overskrift = f"🎉 REWARD! 🎉 - Level {ark_nr}: {overskrift_tekst}"
+    tekst = Paragraph(overskrift, header_style)
+    
+    elements.append(tekst)
+    elements.append(Spacer(1, 10))
+
+    # Stort reward-symbol i midten
+    ikon_path = os.path.join(ICON_DIR, ikon_fil)
+    stort_ikon = Image(ikon_path, width=60*mm, height=60*mm)
+    
+    # Sentrer ikonet
+    ikon_table = Table([[stort_ikon]], colWidths=[sidebredde-40])
+    ikon_table.setStyle(TableStyle([
+        ("ALIGN", (0,0), (-1,-1), "CENTER"),
+        ("VALIGN", (0,0), (-1,-1), "MIDDLE"),
+    ]))
+    
+    elements.append(ikon_table)
+    elements.append(Spacer(1, 15))
+
+    # Reward-melding
+    reward_melding = f"Gratulerer! Du har oppnådd Level {ark_nr}!"
+    reward_tekst = Paragraph(reward_melding, reward_style)
+    elements.append(reward_tekst)
+    elements.append(Spacer(1, 10))
+
+    # Generer 27 oppgaver for reward-side (redusert fra 42 for å gi plass til symbolene)
+    oppgaver = []
+    for i in range(27):
+        if random.random() < 0.15:
+            a = random.choice([1, 10])
+        else:
+            a = random.randint(2, 9)
+        b = random.randint(1, 10)
+        oppgaver.append((f"{i+1}", f"{a} × {b} ="))
+        oppgave_teller[(a, b)] += 1
+
+    # Del opp i 3 kolonner - 9 oppgaver per kolonne
+    col1, col2, col3 = oppgaver[:9], oppgaver[9:18], oppgaver[18:27]
+    data = []
+    
+    # 9 rader med alle tre kolonner
+    for r in range(9):
+        data.append([col1[r][0], col1[r][1], col2[r][0], col2[r][1], col3[r][0], col3[r][1]])
+
+    table = Table(data, colWidths=col_widths, rowHeights=row_height)
+    table.setStyle(TableStyle([
+        ("FONTNAME", (0,0), (-1,-1), "Helvetica"),
+        ("FONTSIZE", (0,0), (-1,-1), font_size),
+        ("VALIGN", (0,0), (-1,-1), "MIDDLE"),
+        ("BOX", (0,0), (-1,-1), 0.5, colors.lightgrey),
+        ("INNERGRID", (0,0), (-1,-1), 0.25, colors.lightgrey),
+    ]))
+
+    for c in [0,2,4]:
+        table.setStyle(TableStyle([
+            ("BACKGROUND", (c,0), (c,-1), colors.whitesmoke),
+            ("FONTNAME", (c,0), (c,-1), "Courier-Bold"),
+            ("ALIGN", (c,0), (c,-1), "CENTER"),
+            ("TEXTCOLOR", (c,0), (c,-1), colors.darkgray),
+        ]))
+
+    elements.append(table)
+
+    # Progressbar
+    elements.append(Spacer(1, 5*mm))
+    table_width = sum(col_widths)
+    elements.append(lag_progressbar(ark_nr, total_ark, table_width, left_margin=-4*mm))
+
+    # Poengsum
+    elements.append(Spacer(1, 5*mm))
+    poeng_table = Table([["Poengsum: ______ / 27"]], colWidths=[sidebredde-40], rowHeights=8*mm)
+    poeng_table.setStyle(TableStyle([
+        ("FONTNAME", (0,0), (-1,-1), "Helvetica-Bold"),
+        ("FONTSIZE", (0,0), (-1,-1), font_size),
+        ("ALIGN", (0,0), (-1,-1), "CENTER"),
+        ("VALIGN", (0,0), (-1,-1), "MIDDLE"),
+    ]))
+    elements.append(poeng_table)
+
+    return elements
+
 def lag_side(ark_nr, total_ark, oppgave_teller, seed=None):
     if seed is not None:
         random.seed(seed)
 
-    sidebredde, sidehøyde = A4
+    sidebredde, sidehøyde = portrait(A4)
     col_widths = [(sidebredde - 40) * 0.08, (sidebredde - 40) * 0.25] * 3
     row_height = (sidehøyde - 140) / 15  # Redusert fra 120 til 140 for å gi plass til progressbar
     font_size = 12
@@ -217,7 +334,7 @@ def lag_side(ark_nr, total_ark, oppgave_teller, seed=None):
     col1, col2, col3 = oppgaver[:14], oppgaver[14:28], oppgaver[28:]
     data = []
     for r in range(14):
-        data.append([col1[r][0], col1[r][1], col2[r][0], col2[r][1], col3[r][0], col3[r][1]])
+        data.append([col1[r][0], col1[r][0], col2[r][0], col2[r][1], col3[r][0], col3[r][1]])
 
     table = Table(data, colWidths=col_widths, rowHeights=row_height)
     table.setStyle(TableStyle([
@@ -259,14 +376,19 @@ def lag_side(ark_nr, total_ark, oppgave_teller, seed=None):
 
 def main():
     output_path = "mathcraft_100sider.pdf"
-    doc = SimpleDocTemplate(output_path, pagesize=A4, leftMargin=20, rightMargin=20, topMargin=20, bottomMargin=30)
+    doc = SimpleDocTemplate(output_path, pagesize=portrait(A4), leftMargin=20, rightMargin=20, topMargin=20, bottomMargin=30)
 
     elements = []
     oppgave_teller = Counter()
     total_ark = 100
 
     for i in range(1, total_ark+1):
-        elements.extend(lag_side(i, total_ark, oppgave_teller, seed=i))
+        # Bruk reward-side for hver 10. side (10, 20, 30, osv.)
+        if i % 10 == 0:
+            elements.extend(lag_reward_side(i, total_ark, oppgave_teller, seed=i))
+        else:
+            elements.extend(lag_side(i, total_ark, oppgave_teller, seed=i))
+        
         if i < total_ark:
             elements.append(PageBreak())
 
